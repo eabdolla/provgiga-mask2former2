@@ -5,7 +5,7 @@ iopath
 xformers==0.0.18
 huggingface-hub==0.20.2
 h5py
-numpy
+numpy #downgraded the version to work with detectron2
 pandas
 pillow
 tqdm
@@ -18,7 +18,36 @@ scikit-learn
 tensorboard
 fairscale
 wandb
-timm
+timm>=1.0.3
 packaging==23.2
 ninja==1.11.1.1
 transformers==4.36.2
+opencv-python
+pycocotools
+openslide-python
+
+#other installations (I did these before installing requirements.txt
+#pip install torch==2.0.0 torchvision==0.15.0 torchaudio==2.0.0 --index-url https://download.pytorch.org/whl/cu118
+
+#Install detectron 2 separately:
+#python -m pip install 'git+https://github.com/facebookresearch/detectron2.git' OR (MAX_JOBS=2 python -m pip install 'git+https://github.com/facebookresearch/detectron2.git')
+
+#(did this after) Install mask2former separately;
+#PROCESS:
+# 1. git clone https://github.com/facebookresearch/Mask2Former.git (in directory that contains provgiga)
+# 2. cd Mask2Former
+# 3 pip install -r requirements.txt
+# 4 cd mask2former/modeling/pixel_decoder/ops
+# 5 module load legacy/CentOS7 gcc/11.3.0 cuda/11.8.0 #(unload other cuda modules before this)
+# 6 MAX_JOBS=1 python setup.py build --verbose 2>&1 | tee build.log #(alternative to sh make.sh which worked for me, MAXJOBS is the part that's fixing the issue, I've figured out)
+# 7 python setup.py install
+# 8 export LD_LIBRARY_PATH=$HOME/.conda/envs/gigapath/lib/python3.9/site-packages/torch/lib:$LD_LIBRARY_PATH #not sure if this is necessary
+# 9 python -c "import MultiScaleDeformableAttention; print('SUCCESS: CUDA extension loaded')"
+# 10 export PYTHONPATH="${PYTHONPATH}:${HOME}/Oct31_project/Mask2Former
+# 10a (if you want 10 to be permanent: export PYTHONPATH="${PYTHONPATH}:${HOME}/Oct31_project/Mask2Former")
+
+#other notes:
+#did this for myself alias fixconda="conda deactivate && conda activate gigapath"
+
+
+

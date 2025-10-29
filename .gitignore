@@ -9,6 +9,8 @@ __pycache__/
 test/
 outputs/
 cache/
+/data/
+.DS_Store
 
 # Distribution / packaging
 .Python
