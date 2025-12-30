@@ -7,16 +7,34 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --gpus-per-task=a40:1
 #SBATCH --mem=64G
-#SBATCH --time=12:00:00
-#SBATCH --job-name=plaque_mask2former
-#SBATCH --output=outputs/train_%j.out
-#SBATCH --error=outputs/train_%j.err
+#SBATCH --time=24:00:00
+#SBATCH --job-name=LD_asitsownclass
+#SBATCH --output=/dev/null
+#SBATCH --error=/dev/null
+
+# Base output directory on project storage
+BASE_OUTPUT_DIR="/project2/bienkows_1550/prov-gigapath-outputs"
+mkdir -p "$BASE_OUTPUT_DIR"
+
+# Determine next available run number
+NUM=1
+while [[ -d "${BASE_OUTPUT_DIR}/run_${NUM}" ]]; do
+    ((NUM++))
+done
+
+# Create the run directory
+RUN_DIR="${BASE_OUTPUT_DIR}/run_${NUM}"
+mkdir -p "$RUN_DIR"
+
+# Redirect stdout and stderr to the run directory
+exec > "${RUN_DIR}/train.out" 2> "${RUN_DIR}/train.err"
 
 # Print job information
 echo "Job started at: $(date)"
 echo "Job ID: $SLURM_JOB_ID"
 echo "Running on node: $(hostname)"
 echo "Using GPU: $CUDA_VISIBLE_DEVICES"
+echo "Output directory: $RUN_DIR"
 
 # Load modules
 module purge
@@ -31,30 +49,26 @@ conda deactivate
 conda activate gigapath
 
 # Set environment variables
-export HF_TOKEN=YOUR_HUGGING_FACE_TOKEN_HERE
+# HF_TOKEN should be set in ~/.bashrc or via: export HF_TOKEN=your_token_here
 export PYTHONPATH="${PYTHONPATH}:${HOME}/Oct31_project/Mask2Former"
 
 # Print environment info
 echo "Python version: $(python --version)"
 echo "PyTorch CUDA available: $(python -c 'import torch; print(torch.cuda.is_available())')"
 
-# Create output directory if it doesn't exist
-mkdir -p outputs
-
 # Navigate to working directory
-cd $SLURM_SUBMIT_DIR
+cd ~/Oct31_project/prov-gigapath
 
 # Run training
 echo "Starting Mask2Former training..."
 python segmentation/train_mask2former.py \
-  --annotations data/annotations_final.json \
+  --annotations data/LD_asitsownclass.json \
   --images-root data/extracted_patches \
   --val-slides val_slides.txt \
-  --output outputs/plaque_segmentation_run1 \
+  --output "$RUN_DIR" \
   --epochs 10 \
   --batch-size 2 \
-  --num-gpus 1 \
-  --resume
+  --num-gpus 1
 
 # Print completion
 echo "Job completed at: $(date)"

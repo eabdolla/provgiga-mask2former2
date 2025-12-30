@@ -9,8 +9,11 @@ __pycache__/
 test/
 outputs/
 cache/
-/data/
 .DS_Store
+
+# Large data folders to exclude
+data/extracted_patches/
+data/qupath_annotated_geojsons/
 
 # Distribution / packaging
 .Python
@@ -164,3 +167,6 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Large JSON annotation files
+data/*.json

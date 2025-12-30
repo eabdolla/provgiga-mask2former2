@@ -45,8 +45,10 @@ def _build_lsj_augmentations(crop_size: int) -> List[T.Augmentation]:
         ),
         T.FixedSizeCrop(crop_size=(crop_size, crop_size)),
         T.RandomFlip(prob=0.5, horizontal=True, vertical=False),
+        T.RandomFlip(prob=0.5, horizontal=False, vertical=True),  
     ]
-
+#line 47. change vertical to true for all real runs AFTER we establish the right protocol 
+#(don't want this to be a confound when comparing 3 class vs. 4 class for instance)
 
 def build_plaque_train_mapper(cfg: CfgNode) -> Callable:
     crop_size = cfg.INPUT.CROP.SIZE

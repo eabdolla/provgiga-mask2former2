@@ -18,7 +18,12 @@ from mask2former.config import add_maskformer2_config
 
 from segmentation.config import add_prov_gigapath_config
 from segmentation.data import build_plaque_test_mapper, build_plaque_train_mapper
+from segmentation.data import extract_caa_instances, build_copypaste_train_mapper
 import segmentation.modeling  # noqa: F401  # ensure backbone registration
+
+# Global state for copy-paste augmentation
+_caa_pool = None
+_copy_paste_enabled = False
 
 
 def split_annotations_by_slides(
@@ -84,6 +89,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--num-gpus", type=int, default=1)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--copy-paste", action="store_true", help="Enable CAA copy-paste augmentation")
     parser.add_argument("--opts", default=[], nargs=argparse.REMAINDER)
     return parser.parse_args()
 
@@ -106,7 +112,11 @@ class ProvMask2FormerTrainer(DefaultTrainer):
 
     @classmethod
     def build_train_loader(cls, cfg):
-        mapper = build_plaque_train_mapper(cfg)
+        global _caa_pool, _copy_paste_enabled
+        if _copy_paste_enabled and _caa_pool is not None:
+            mapper = build_copypaste_train_mapper(cfg, _caa_pool)
+        else:
+            mapper = build_plaque_train_mapper(cfg)
         return build_detection_train_loader(cfg, mapper=mapper)
 
     @classmethod
@@ -118,21 +128,22 @@ class ProvMask2FormerTrainer(DefaultTrainer):
     def build_evaluator(cls, cfg, dataset_name, output_folder=None):
         return COCOEvaluator(dataset_name, cfg, False, output_folder)
 
-    def build_hooks(self):
-        hooks_list = super().build_hooks()
-        best_checkpoint = hooks.BestCheckpointer(
-            self.cfg.TEST.EVAL_PERIOD,
-            DetectionCheckpointer(self.model, self.cfg.OUTPUT_DIR),
-            "segm/AP",
-            mode="max",
-        )
-        for idx, hook in enumerate(hooks_list):
-            if isinstance(hook, hooks.EvalHook):
-                hooks_list.insert(idx + 1, best_checkpoint)
-                break
-        else:
-            hooks_list.append(best_checkpoint)
-        return hooks_list
+#commented out below code to prevent the best_model.pth from being created which seems to have been causing issues.
+    # def build_hooks(self):
+    #     hooks_list = super().build_hooks()
+    #     best_checkpoint = hooks.BestCheckpointer(
+    #         self.cfg.TEST.EVAL_PERIOD,
+    #         DetectionCheckpointer(self.model, self.cfg.OUTPUT_DIR),
+    #         "segm/AP",
+    #         mode="max",
+    #     )
+    #     for idx, hook in enumerate(hooks_list):
+    #         if isinstance(hook, hooks.EvalHook):
+    #             hooks_list.insert(idx + 1, best_checkpoint)
+    #             break
+    #     else:
+    #         hooks_list.append(best_checkpoint)
+    #     return hooks_list
 
 
 def setup_cfg(args: argparse.Namespace, train_json: str, val_json: str) -> get_cfg:
@@ -150,13 +161,15 @@ def setup_cfg(args: argparse.Namespace, train_json: str, val_json: str) -> get_c
     cfg.INPUT.CROP.SIZE = 512
     cfg.INPUT.SIZE_DIVISIBILITY = 32
     cfg.INPUT.TEST_MAX_SIZE = 2048
+    cfg.DATALOADER.SAMPLER_TRAIN = "RepeatFactorTrainingSampler"
+    cfg.DATALOADER.REPEAT_THRESHOLD = 0.08 #oversamples patches which include underrepresented classes (CAA and large diffuse)
 
     cfg.MODEL.META_ARCHITECTURE = "MaskFormer"
     cfg.MODEL.BACKBONE.NAME = "build_prov_vit_adapter_backbone"
     cfg.MODEL.PROV_GIGAPATH.MODEL_NAME = "hf_hub:prov-gigapath/prov-gigapath"
     cfg.MODEL.PROV_GIGAPATH.OUT_CHANNELS = 256
     cfg.MODEL.SEM_SEG_HEAD.NAME = "MaskFormerHead"
-    cfg.MODEL.SEM_SEG_HEAD.NUM_CLASSES = 3
+    cfg.MODEL.SEM_SEG_HEAD.NUM_CLASSES = 3 #if you want large diffuse included, change this line to 4 and run with precollapse
     cfg.MODEL.SEM_SEG_HEAD.PIXEL_DECODER_NAME = "MSDeformAttnPixelDecoder"
     cfg.MODEL.SEM_SEG_HEAD.IN_FEATURES = ["res2", "res3", "res4", "res5"]
     cfg.MODEL.SEM_SEG_HEAD.DEFORMABLE_TRANSFORMER_ENCODER_IN_FEATURES = ["res3", "res4", "res5"]
@@ -184,6 +197,8 @@ def setup_cfg(args: argparse.Namespace, train_json: str, val_json: str) -> get_c
 
 
 def main(args):
+    global _caa_pool, _copy_paste_enabled
+
     setup_logger()
     os.makedirs(args.output, exist_ok=True)
 
@@ -198,6 +213,15 @@ def main(args):
 
     register_coco_instances("plaque_train", {}, train_json, args.images_root)
     register_coco_instances("plaque_val", {}, val_json, args.images_root)
+
+    # Setup copy-paste augmentation if enabled
+    _copy_paste_enabled = getattr(args, 'copy_paste', False)
+    if _copy_paste_enabled:
+        train_dataset_dicts = DatasetCatalog.get("plaque_train")
+        _caa_pool = extract_caa_instances(train_dataset_dicts, args.images_root)
+        print(f"Copy-paste augmentation ENABLED with {len(_caa_pool)} CAA instances")
+    else:
+        print("Copy-paste augmentation DISABLED")
 
     cfg = setup_cfg(args, train_json, val_json).clone()
 

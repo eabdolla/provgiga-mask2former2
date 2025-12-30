@@ -48,6 +48,3 @@ openslide-python
 
 #other notes:
 #did this for myself alias fixconda="conda deactivate && conda activate gigapath"
-
-
-
